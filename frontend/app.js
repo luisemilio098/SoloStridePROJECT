@@ -1,6 +1,6 @@
 "use strict";
 
-const STORAGE_KEY = "solostride-runs-v1";
+const API_URL = "http://localhost:5000/api/runs";
 const WORKOUT_TYPES = ["Easy", "Long Run", "Tempo", "Intervals", "Recovery", "Race"];
 
 const form = document.querySelector("#run-form");
@@ -26,14 +26,14 @@ const selectedRunDetails = document.querySelector("#selected-run-details");
 const analyzeButton = document.querySelector("#analyze-btn");
 const analysisOutput = document.querySelector("#analysis-output");
 
-let runs = loadRuns();
+let runs = [];
 let selectedRunId = null;
-let storageAvailable = true;
 
 dateInput.value = getLocalDateString(new Date());
 render();
+loadRuns();
 
-form.addEventListener("submit", (event) => {
+form.addEventListener("submit", async (event) => {
   event.preventDefault();
   clearErrors();
 
@@ -43,18 +43,33 @@ form.addEventListener("submit", (event) => {
     return;
   }
 
-  runs.push(validation.run);
-  runs.sort(sortRuns);
-  selectedRunId = validation.run.id;
-  form.reset();
-  dateInput.value = getLocalDateString(new Date());
-  updateNotesCount();
-  render();
-  const saved = saveRuns();
-  showStatus(
-    saved ? "Run saved. Select it below to see the details." : "Run added for this session, but could not be saved in this browser.",
-    saved ? "success" : "error"
-  );
+  try {
+    const response = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(validation.run)
+    });
+    const data = await response.json();
+
+    if (response.status === 201) {
+      runs.push(data);
+      runs.sort(sortRuns);
+      selectedRunId = data.id;
+      form.reset();
+      dateInput.value = getLocalDateString(new Date());
+      updateNotesCount();
+      render();
+      showStatus("Run saved. Select it below to see the details.", "success");
+    } else if (response.status === 400) {
+      showStatus("Please correct the highlighted fields.", "error");
+      showServerErrors(data.fields);
+    } else {
+      showStatus("The server had a problem saving your run. Please try again.", "error");
+    }
+  } catch (error) {
+    console.error("Could not save run:", error);
+    showStatus("Could not reach the server. Is the backend running on localhost:5000?", "error");
+  }
 });
 
 notesInput.addEventListener("input", updateNotesCount);
@@ -62,7 +77,7 @@ notesInput.addEventListener("input", updateNotesCount);
 form.addEventListener("input", clearFieldError);
 form.addEventListener("change", clearFieldError);
 
-runList.addEventListener("click", (event) => {
+runList.addEventListener("click", async (event) => {
   const target = event.target;
   if (!(target instanceof Element)) return;
 
@@ -70,18 +85,29 @@ runList.addEventListener("click", (event) => {
   if (deleteButton) {
     const row = deleteButton.closest(".run-card");
     if (!row) return;
-    const runId = row.dataset.runId;
-    runs = runs.filter((run) => run.id !== runId);
-    if (selectedRunId === runId) selectedRunId = null;
-    render();
-    const saved = saveRuns();
-    showStatus(saved ? "Run deleted." : "Run deleted for this session, but browser storage could not be updated.", saved ? "success" : "error");
+    const runId = Number(row.dataset.runId);
+
+    try {
+      const response = await fetch(`${API_URL}/${runId}`, { method: "DELETE" });
+      if (response.status === 204 || response.status === 404) {
+        runs = runs.filter((run) => run.id !== runId);
+        if (selectedRunId === runId) selectedRunId = null;
+        render();
+        showStatus("Run deleted.", "success");
+      } else {
+        showStatus("The server could not delete that run.", "error");
+      }
+    } catch (error) {
+      console.error("Could not delete run:", error);
+      showStatus("Could not reach the server. Is the backend running on localhost:5000?", "error");
+    }
     return;
   }
 
   const selectButton = target.closest(".run-select");
   if (selectButton) {
-    selectedRunId = selectButton.closest(".run-card")?.dataset.runId ?? null;
+    const id = selectButton.closest(".run-card")?.dataset.runId;
+    selectedRunId = id === undefined ? null : Number(id);
     render();
   }
 });
@@ -109,6 +135,18 @@ analyzeButton.addEventListener("click", () => {
     analysisOutput.append(note);
   }
 });
+
+async function loadRuns() {
+  try {
+    const response = await fetch(API_URL);
+    if (!response.ok) throw new Error(`Server returned ${response.status}`);
+    runs = (await response.json()).sort(sortRuns);
+    render();
+  } catch (error) {
+    console.error("Could not load runs:", error);
+    showStatus("Could not load runs. Is the backend running on localhost:5000?", "error");
+  }
+}
 
 function validateForm() {
   const errors = {};
@@ -155,7 +193,6 @@ function validateForm() {
   if (Object.keys(errors).length > 0) return { run: null };
   return {
     run: {
-      id: createId(),
       date,
       distance,
       durationSeconds,
@@ -163,6 +200,22 @@ function validateForm() {
       notes: notesInput.value.trim()
     }
   };
+}
+
+function showServerErrors(fields = {}) {
+  Object.entries(fields).forEach(([field, message]) => {
+    const key = field === "durationSeconds" ? "time" : field;
+    const errorElement = document.querySelector(`[data-error-for="${key}"]`);
+    if (errorElement) {
+      errorElement.textContent = message;
+    } else {
+      showStatus(message, "error");
+    }
+    const controls = key === "time"
+      ? [hoursInput, minutesInput, secondsInput]
+      : [document.querySelector(`[name="${key}"]`)];
+    controls.filter(Boolean).forEach((control) => control.setAttribute("aria-invalid", "true"));
+  });
 }
 
 function render() {
@@ -279,40 +332,6 @@ function makeStat(label, value) {
   return span;
 }
 
-function loadRuns() {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (!stored) return [];
-    const parsed = JSON.parse(stored);
-    if (!Array.isArray(parsed)) throw new Error("Stored run list is not an array.");
-    return parsed.filter(isValidStoredRun).sort(sortRuns);
-  } catch (error) {
-    showStatus("Saved runs could not be loaded. New runs will still work in this session.", "error");
-    console.error("Could not load saved runs:", error);
-    return [];
-  }
-}
-
-function isValidStoredRun(run) {
-  return run && typeof run.id === "string" &&
-    typeof run.date === "string" && !Number.isNaN(new Date(`${run.date}T00:00:00`).getTime()) &&
-    Number.isFinite(run.distance) && run.distance > 0 &&
-    Number.isInteger(run.durationSeconds) && run.durationSeconds > 0 &&
-    WORKOUT_TYPES.includes(run.type) && typeof run.notes === "string";
-}
-
-function saveRuns() {
-  if (!storageAvailable) return false;
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(runs));
-    return true;
-  } catch (error) {
-    storageAvailable = false;
-    console.error("Could not save runs in browser storage:", error);
-    return false;
-  }
-}
-
 function clearErrors(event) {
   if (event && event.target instanceof Element) {
     const control = event.target;
@@ -372,7 +391,7 @@ function formatMiles(miles) {
 }
 
 function sortRuns(first, second) {
-  return second.date.localeCompare(first.date);
+  return second.date.localeCompare(first.date) || second.id - first.id;
 }
 
 function getLocalDateString(date) {
@@ -380,10 +399,4 @@ function getLocalDateString(date) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
-}
-
-function createId() {
-  return globalThis.crypto?.randomUUID
-    ? globalThis.crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
