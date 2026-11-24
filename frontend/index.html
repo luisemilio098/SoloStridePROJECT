@@ -14,7 +14,6 @@
 
   <main class="layout">
 
-    <!-- ========== 1. LOG A RUN (form) ========== -->
     <section class="card" id="log-section" aria-labelledby="log-heading">
       <h2 id="log-heading">Log a Run</h2>
 
@@ -75,14 +74,12 @@
       </form>
     </section>
 
-    <!-- ========== 2. RUN HISTORY ========== -->
     <section class="card" id="history-section" aria-labelledby="history-heading">
       <div class="section-header">
         <h2 id="history-heading">Run History</h2>
         <span id="run-count" class="count-badge">0 runs</span>
       </div>
 
-      <!-- Weekly goal bar: the goal lives in a data-* attribute, JS reads it and sets the fill width -->
       <div class="goal" id="weekly-goal" data-goal-miles="15" data-met="false">
         <div class="goal-label">
           <span>Last 7 days</span>
@@ -98,7 +95,6 @@
       <ul id="run-list" class="run-list" data-run-count="0" aria-label="Previous runs"></ul>
     </section>
 
-    <!-- ========== 3. ANALYZE RUN ========== -->
     <section class="card" id="analysis-panel" data-state="idle" aria-labelledby="analysis-heading">
       <h2 id="analysis-heading">Analyze Run</h2>
 

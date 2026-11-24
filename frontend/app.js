@@ -3,7 +3,6 @@
 const STORAGE_KEY = "solostride-runs-v1";
 const WORKOUT_TYPES = ["Easy", "Long Run", "Tempo", "Intervals", "Recovery", "Race"];
 
-// Cache the HTML elements so event handlers and render functions can update them.
 const form = document.querySelector("#run-form");
 const dateInput = document.querySelector("#run-date");
 const distanceInput = document.querySelector("#run-distance");
@@ -27,16 +26,13 @@ const selectedRunDetails = document.querySelector("#selected-run-details");
 const analyzeButton = document.querySelector("#analyze-btn");
 const analysisOutput = document.querySelector("#analysis-output");
 
-// Load saved runs once; keep track of the selected run and storage availability.
 let runs = loadRuns();
 let selectedRunId = null;
 let storageAvailable = true;
 
-// Start the date field at today's local date and draw the initial page state.
 dateInput.value = getLocalDateString(new Date());
 render();
 
-// Validate and save a new run when the form is submitted.
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   clearErrors();
@@ -63,11 +59,9 @@ form.addEventListener("submit", (event) => {
 
 notesInput.addEventListener("input", updateNotesCount);
 
-// Remove a field's error as the user edits or changes its value.
 form.addEventListener("input", clearFieldError);
 form.addEventListener("change", clearFieldError);
 
-// One listener handles clicks for all current and future run cards.
 runList.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof Element)) return;
@@ -96,7 +90,6 @@ analyzeButton.addEventListener("click", () => {
   const run = runs.find((item) => item.id === selectedRunId);
   if (!run) return;
 
-  // Build a simple local summary; this prototype does not call an AI service.
   analysisPanel.dataset.state = "done";
   analysisOutput.replaceChildren();
 
@@ -118,7 +111,6 @@ analyzeButton.addEventListener("click", () => {
 });
 
 function validateForm() {
-  // Collect errors first so every invalid field can be reported at once.
   const errors = {};
   const date = dateInput.value;
   const distance = distanceInput.valueAsNumber;
@@ -161,7 +153,6 @@ function validateForm() {
   });
 
   if (Object.keys(errors).length > 0) return { run: null };
-  // Return a normalized run object only when every required value is valid.
   return {
     run: {
       id: createId(),
@@ -175,14 +166,12 @@ function validateForm() {
 }
 
 function render() {
-  // Keep the history, progress bar, and analysis panel in sync with run data.
   renderRunList();
   renderWeeklyGoal();
   renderSelectedRun();
 }
 
 function renderRunList() {
-  // Rebuild the list so it always reflects the latest sorted run data.
   runList.replaceChildren();
   const sortedRuns = [...runs].sort(sortRuns);
 
@@ -240,7 +229,6 @@ function renderRunList() {
 }
 
 function renderWeeklyGoal() {
-  // Count mileage from today and the previous six calendar days.
   const goal = Number(weeklyGoal.dataset.goalMiles);
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -262,7 +250,6 @@ function renderWeeklyGoal() {
 }
 
 function renderSelectedRun() {
-  // Show details only when the selected ID still belongs to a saved run.
   const run = runs.find((item) => item.id === selectedRunId);
   analyzeButton.disabled = !run;
   analysisOutput.replaceChildren();
@@ -285,7 +272,6 @@ function renderSelectedRun() {
 }
 
 function makeStat(label, value) {
-  // Create a labeled statistic using text nodes rather than HTML strings.
   const span = document.createElement("span");
   const strong = document.createElement("strong");
   strong.textContent = `${value}`;
@@ -295,7 +281,6 @@ function makeStat(label, value) {
 
 function loadRuns() {
   try {
-    // Parse browser storage and discard entries that do not match the run format.
     const stored = localStorage.getItem(STORAGE_KEY);
     if (!stored) return [];
     const parsed = JSON.parse(stored);
@@ -309,7 +294,6 @@ function loadRuns() {
 }
 
 function isValidStoredRun(run) {
-  // Check stored values before allowing them into the app's run list.
   return run && typeof run.id === "string" &&
     typeof run.date === "string" && !Number.isNaN(new Date(`${run.date}T00:00:00`).getTime()) &&
     Number.isFinite(run.distance) && run.distance > 0 &&
@@ -320,7 +304,6 @@ function isValidStoredRun(run) {
 function saveRuns() {
   if (!storageAvailable) return false;
   try {
-    // localStorage persists this prototype's data in the current browser.
     localStorage.setItem(STORAGE_KEY, JSON.stringify(runs));
     return true;
   } catch (error) {
@@ -332,7 +315,6 @@ function saveRuns() {
 
 function clearErrors(event) {
   if (event && event.target instanceof Element) {
-    // Clear only the edited control's error; the time inputs share one error.
     const control = event.target;
     control.removeAttribute("aria-invalid");
     const field = control.name;
@@ -356,25 +338,21 @@ function clearFieldError(event) {
   clearErrors(event);
 }
 
-// Keep the visible notes character count synchronized with the textarea.
 function updateNotesCount() {
   notesCount.textContent = String(notesInput.value.length);
 }
 
 function showStatus(message, kind) {
-  // Update both the message and its styling state for screen readers and CSS.
   formStatus.textContent = message;
   formStatus.dataset.kind = kind;
 }
 
 function formatDate(dateString) {
-  // Use the browser's locale while constructing the date in local time.
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" })
     .format(new Date(`${dateString}T00:00:00`));
 }
 
 function formatDuration(totalSeconds) {
-  // Display elapsed time as minutes:seconds or hours:minutes:seconds.
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
@@ -383,7 +361,6 @@ function formatDuration(totalSeconds) {
 }
 
 function formatPace(secondsPerMile) {
-  // Convert seconds per mile into the familiar minutes:seconds format.
   const roundedSeconds = Math.round(secondsPerMile);
   const minutes = Math.floor(roundedSeconds / 60);
   const seconds = roundedSeconds % 60;
@@ -391,17 +368,14 @@ function formatPace(secondsPerMile) {
 }
 
 function formatMiles(miles) {
-  // Limit display precision without leaving unnecessary trailing zeroes.
   return Number(miles.toFixed(2)).toString();
 }
 
 function sortRuns(first, second) {
-  // Newest dates sort first because the date strings use YYYY-MM-DD format.
   return second.date.localeCompare(first.date);
 }
 
 function getLocalDateString(date) {
-  // Build YYYY-MM-DD from local date parts, avoiding UTC date shifts.
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
@@ -409,7 +383,6 @@ function getLocalDateString(date) {
 }
 
 function createId() {
-  // Prefer browser-generated UUIDs, with a fallback for older browsers.
   return globalThis.crypto?.randomUUID
     ? globalThis.crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
