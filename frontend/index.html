@@ -17,6 +17,13 @@
     <section class="card" id="log-section" aria-labelledby="log-heading">
       <h2 id="log-heading">Log a Run</h2>
 
+      <div class="ai-box">
+  <label for="ai-text">Describe your run <span class="optional">(AI fills the form below)</span></label>
+  <textarea id="ai-text" rows="2" maxlength="500" placeholder="e.g. easy 5k yesterday in 28 minutes, legs felt heavy"></textarea>
+  <button type="button" class="btn btn-accent" id="ai-btn">Fill form with AI</button>
+  <p id="ai-status" class="form-status" aria-live="polite"></p>
+</div>
+
       <form id="run-form" novalidate>
         <div class="field">
           <label for="run-date">Date</label>
