@@ -5,6 +5,11 @@ from datetime import date as date_cls, datetime
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 
+from pydantic import ValidationError
+
+from schemas.run_schema import ParseRunRequest
+from services.ai_service import AIServiceError, parse_run_text
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "solostride.db")
 SCHEMA_PATH = os.path.join(BASE_DIR, "schema.sql")
@@ -150,6 +155,28 @@ def delete_run(run_id):
         return "", 204
     finally:
         conn.close()
+
+@app.post("/api/ai/parse-run")
+def ai_parse_run():
+    payload = request.get_json(silent=True)
+    if payload is None:
+        return jsonify({"error": "Request body must be valid JSON."}), 400
+
+    try:
+        req = ParseRunRequest.model_validate(payload)
+    except ValidationError:
+        return jsonify({"error": "Send {\"text\": ...} with 3 to 500 characters describing your run."}), 400
+
+    text = req.text.strip()
+    if len(text) < 3:
+        return jsonify({"error": "Describe your run in a few words."}), 400
+
+    try:
+        parsed = parse_run_text(text)
+    except AIServiceError as e:
+        return jsonify({"error": e.message}), e.status_code
+
+    return jsonify(parsed.model_dump()), 200
 
 
 @app.errorhandler(404)
