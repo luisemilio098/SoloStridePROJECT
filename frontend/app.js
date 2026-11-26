@@ -1,6 +1,7 @@
 "use strict";
 
 const API_URL = "http://localhost:5000/api/runs";
+const AI_URL = "http://localhost:5000/api/ai/parse-run";
 const WORKOUT_TYPES = ["Easy", "Long Run", "Tempo", "Intervals", "Recovery", "Race"];
 
 const form = document.querySelector("#run-form");
@@ -25,6 +26,9 @@ const analysisPlaceholder = document.querySelector("#analysis-placeholder");
 const selectedRunDetails = document.querySelector("#selected-run-details");
 const analyzeButton = document.querySelector("#analyze-btn");
 const analysisOutput = document.querySelector("#analysis-output");
+const aiText = document.querySelector("#ai-text");
+const aiButton = document.querySelector("#ai-btn");
+const aiStatus = document.querySelector("#ai-status");
 
 let runs = [];
 let selectedRunId = null;
@@ -133,6 +137,37 @@ analyzeButton.addEventListener("click", () => {
     const note = document.createElement("p");
     note.textContent = `Your note: “${run.notes}”`;
     analysisOutput.append(note);
+  }
+});
+
+aiButton.addEventListener("click", async () => {
+  const text = aiText.value.trim();
+  if (text.length < 3) {
+    showAiStatus("Describe your run first, e.g. \"easy 5k yesterday in 28 minutes\".", "error");
+    return;
+  }
+
+  setAiLoading(true);
+  showAiStatus("", "");
+  try {
+    const response = await fetch(AI_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text })
+    });
+    const data = await response.json();
+
+    if (response.ok) {
+      fillFormFromRun(data);
+      showAiStatus("Form filled by AI. Review it, fix anything wrong, then click Save Run.", "success");
+    } else {
+      showAiStatus(data.error || "The AI could not process that. Please try again.", "error");
+    }
+  } catch (error) {
+    console.error("AI request failed:", error);
+    showAiStatus("Could not reach the server. Is the backend running on localhost:5000?", "error");
+  } finally {
+    setAiLoading(false);
   }
 });
 
@@ -359,6 +394,30 @@ function clearFieldError(event) {
 
 function updateNotesCount() {
   notesCount.textContent = String(notesInput.value.length);
+}
+
+function setAiLoading(isLoading) {
+  aiButton.disabled = isLoading;
+  aiText.disabled = isLoading;
+  aiButton.setAttribute("aria-busy", String(isLoading));
+  aiButton.textContent = isLoading ? "AI is thinking..." : "Fill form with AI";
+}
+
+function showAiStatus(message, kind) {
+  aiStatus.textContent = message;
+  aiStatus.dataset.kind = kind;
+}
+
+function fillFormFromRun(run) {
+  clearErrors();
+  dateInput.value = run.date;
+  distanceInput.value = run.distance;
+  hoursInput.value = Math.floor(run.durationSeconds / 3600);
+  minutesInput.value = Math.floor((run.durationSeconds % 3600) / 60);
+  secondsInput.value = run.durationSeconds % 60;
+  if (WORKOUT_TYPES.includes(run.type)) typeInput.value = run.type;
+  notesInput.value = (run.notes || "").slice(0, 200);
+  updateNotesCount();
 }
 
 function showStatus(message, kind) {
