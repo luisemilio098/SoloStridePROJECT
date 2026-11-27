@@ -176,7 +176,7 @@ def ai_parse_run():
     except AIServiceError as e:
         return jsonify({"error": e.message}), e.status_code
 
-    return jsonify(parsed.model_dump()), 200
+    return jsonify(parsed.model_dump(exclude={"has_distance_and_time"})), 200
 
 
 @app.errorhandler(404)

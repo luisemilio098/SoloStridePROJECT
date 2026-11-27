@@ -13,6 +13,9 @@ class ParseRunRequest(BaseModel):
 
 class ParsedRun(BaseModel):
     """What the AI must return. Mirrors the runs table / POST /api/runs body."""
+    has_distance_and_time: bool = Field(
+        description="True only if the text states BOTH a distance and a duration"
+    )
     date: str = Field(description="Run date as YYYY-MM-DD")
     distance: float = Field(gt=0, le=200, description="Distance in miles")
     durationSeconds: int = Field(gt=0, le=86400, description="Total time in seconds")
