@@ -4,12 +4,41 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SoloStride</title>
+  <script>
+    (() => {
+      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      let theme = prefersDark ? "dark" : "light";
+      try {
+        const savedTheme = localStorage.getItem("solostride-theme");
+        if (savedTheme === "dark" || savedTheme === "light") theme = savedTheme;
+      } catch (error) {
+        console.warn("Could not read the saved theme preference:", error);
+      }
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="app-header">
-    <h1>SoloStride</h1>
-    <p class="tagline">Log your runs, review your history, and analyze a run.</p>
+    <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Switch to dark mode" title="Switch to dark mode">
+      <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"></path>
+      </svg>
+      <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path>
+      </svg>
+    </button>
+    <span class="header-kicker">YOUR NEXT MILE STARTS HERE</span>
+    <h1>
+      <svg class="brand-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+        <circle cx="31" cy="8" r="4"></circle>
+        <path d="m22 18 7-5 7 3 4 6M28 15l-5 8-8 4m13-4 6 6-3 10m-13-12-2 8-8 5"></path>
+      </svg>
+      <span>SoloStride</span>
+    </h1>
+    <p class="tagline">One run at a time. Show up, find your pace, and celebrate every mile.</p>
   </header>
 
   <main class="layout">
@@ -18,11 +47,18 @@
       <h2 id="log-heading">Log a Run</h2>
 
       <div class="ai-box">
-  <label for="ai-text">Describe your run <span class="optional">(AI fills the form below)</span></label>
-  <textarea id="ai-text" rows="2" maxlength="500" placeholder="e.g. easy 5k yesterday in 28 minutes, legs felt heavy"></textarea>
-  <button type="button" class="btn btn-accent" id="ai-btn">Fill form with AI</button>
-  <p id="ai-status" class="form-status" aria-live="polite"></p>
-</div>
+        <label class="ai-label" for="ai-text">
+          <svg class="ai-sparkle" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M12 2.5 14.3 9.7 21.5 12l-7.2 2.3L12 21.5l-2.3-7.2L2.5 12l7.2-2.3L12 2.5Z"></path>
+            <path d="m19 2 .55 1.65L21.2 4.2l-1.65.55L19 6.4l-.55-1.65L16.8 4.2l1.65-.55L19 2Z"></path>
+          </svg>
+          <span>Describe your run</span>
+          <span class="optional">(AI fills the form below)</span>
+        </label>
+        <textarea id="ai-text" rows="2" maxlength="500" placeholder="e.g. easy 5k yesterday in 28 minutes, legs felt heavy"></textarea>
+        <button type="button" class="btn btn-accent" id="ai-btn">Generate</button>
+        <p id="ai-status" class="form-status" aria-live="polite"></p>
+      </div>
 
       <form id="run-form" novalidate>
         <div class="field">
@@ -89,13 +125,34 @@
 
       <div class="goal" id="weekly-goal" data-goal-miles="15" data-met="false">
         <div class="goal-label">
-          <span>Last 7 days</span>
+          <div class="goal-caption">
+            <span>Last 7 days</span>
+            <button type="button" class="goal-edit-button" id="edit-weekly-goal"
+                    aria-label="Edit weekly mileage goal" aria-controls="weekly-goal-form"
+                    aria-expanded="false">Edit goal</button>
+          </div>
           <span id="weekly-goal-text">0 / 15 mi</span>
         </div>
+        <form class="goal-editor" id="weekly-goal-form" hidden novalidate>
+          <div class="goal-input-wrap">
+            <label class="goal-input-label" for="weekly-goal-input">Goal (mi)</label>
+            <input id="weekly-goal-input" type="number" min="0" max="500" step="any"
+                   inputmode="decimal" aria-describedby="weekly-goal-error">
+            <span class="error" id="weekly-goal-error" role="alert"></span>
+          </div>
+          <div class="goal-actions">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" class="btn goal-cancel" id="cancel-weekly-goal">Cancel</button>
+          </div>
+        </form>
         <div class="progress" role="progressbar" aria-label="Weekly mileage goal"
              aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="progress-fill" id="weekly-goal-fill"></div>
         </div>
+        <p id="weekly-goal-celebration" class="goal-celebration" role="status" aria-live="polite" hidden>
+          <span aria-hidden="true">🎉</span>
+          <span id="weekly-goal-celebration-text"></span>
+        </p>
       </div>
 
       <p id="empty-state" class="empty-state">No runs yet. Log your first run to get started.</p>
@@ -118,7 +175,6 @@
       <button type="button" class="btn btn-accent" id="analyze-btn" disabled>Analyze Run</button>
 
       <div id="analysis-output" class="analysis-output" aria-live="polite"></div>
-      <p class="disclaimer">Sprint 1 note: this summary is generated locally in JavaScript. A real AI call comes in a later sprint.</p>
     </section>
 
   </main>
