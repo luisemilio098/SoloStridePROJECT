@@ -3,6 +3,8 @@
 const API_URL = "http://localhost:5000/api/runs";
 const AI_URL = "http://localhost:5000/api/ai/parse-run";
 const WORKOUT_TYPES = ["Easy", "Long Run", "Tempo", "Intervals", "Recovery", "Race"];
+const WEEKLY_GOAL_STORAGE_KEY = "solostride-weekly-goal";
+const DEFAULT_WEEKLY_GOAL = 15;
 
 const form = document.querySelector("#run-form");
 const dateInput = document.querySelector("#run-date");
@@ -20,6 +22,13 @@ const runCount = document.querySelector("#run-count");
 const weeklyGoal = document.querySelector("#weekly-goal");
 const weeklyGoalText = document.querySelector("#weekly-goal-text");
 const weeklyGoalFill = document.querySelector("#weekly-goal-fill");
+const weeklyGoalCelebration = document.querySelector("#weekly-goal-celebration");
+const weeklyGoalCelebrationText = document.querySelector("#weekly-goal-celebration-text");
+const weeklyGoalEditButton = document.querySelector("#edit-weekly-goal");
+const weeklyGoalForm = document.querySelector("#weekly-goal-form");
+const weeklyGoalInput = document.querySelector("#weekly-goal-input");
+const weeklyGoalError = document.querySelector("#weekly-goal-error");
+const weeklyGoalCancelButton = document.querySelector("#cancel-weekly-goal");
 const progressBar = document.querySelector(".progress");
 const analysisPanel = document.querySelector("#analysis-panel");
 const analysisPlaceholder = document.querySelector("#analysis-placeholder");
@@ -29,9 +38,50 @@ const analysisOutput = document.querySelector("#analysis-output");
 const aiText = document.querySelector("#ai-text");
 const aiButton = document.querySelector("#ai-btn");
 const aiStatus = document.querySelector("#ai-status");
+const themeToggle = document.querySelector("#theme-toggle");
 
 let runs = [];
 let selectedRunId = null;
+let weeklyGoalMiles = readSavedWeeklyGoal();
+
+weeklyGoal.dataset.goalMiles = String(weeklyGoalMiles);
+
+function updateThemeToggle(theme) {
+  const nextTheme = theme === "dark" ? "light" : "dark";
+  const label = `Switch to ${nextTheme} mode`;
+  themeToggle.setAttribute("aria-label", label);
+  themeToggle.title = label;
+  themeToggle.setAttribute("aria-pressed", String(theme === "dark"));
+}
+
+updateThemeToggle(document.documentElement.dataset.theme);
+themeToggle.addEventListener("click", () => {
+  const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = theme;
+  updateThemeToggle(theme);
+  try {
+    localStorage.setItem("solostride-theme", theme);
+  } catch (error) {
+    console.error("Could not save the theme preference:", error);
+  }
+});
+
+weeklyGoalEditButton.addEventListener("click", openWeeklyGoalEditor);
+weeklyGoalCancelButton.addEventListener("click", closeWeeklyGoalEditor);
+weeklyGoalForm.addEventListener("submit", saveWeeklyGoal);
+weeklyGoalInput.addEventListener("input", () => {
+  weeklyGoalError.textContent = "";
+  weeklyGoalInput.removeAttribute("aria-invalid");
+});
+weeklyGoalForm.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeWeeklyGoalEditor();
+  } else if (event.key === "Enter" && event.target === weeklyGoalInput) {
+    event.preventDefault();
+    weeklyGoalForm.requestSubmit();
+  }
+});
 
 dateInput.value = getLocalDateString(new Date());
 render();
@@ -285,14 +335,21 @@ function renderRunList() {
     badge.textContent = run.type;
     top.append(date, badge);
 
+    const distance = document.createElement("span");
+    distance.className = "run-distance";
+    const distanceValue = document.createElement("strong");
+    distanceValue.textContent = run.distance.toFixed(2);
+    const distanceUnit = document.createElement("span");
+    distanceUnit.textContent = "mi";
+    distance.append(distanceValue, distanceUnit);
+
     const stats = document.createElement("span");
     stats.className = "run-stats";
     stats.append(
-      makeStat("Distance", `${run.distance.toFixed(2)} mi`),
       makeStat("Time", formatDuration(run.durationSeconds)),
       makeStat("Pace", `${formatPace(run.durationSeconds / run.distance)} /mi`)
     );
-    selectButton.append(top, stats);
+    selectButton.append(top, distance, stats);
 
     if (run.notes) {
       const note = document.createElement("p");
@@ -327,14 +384,74 @@ function renderWeeklyGoal() {
     const runDate = new Date(`${run.date}T00:00:00`);
     return runDate >= firstDay && runDate <= today ? total + run.distance : total;
   }, 0);
-  const percent = Math.min(100, Math.round((miles / goal) * 100));
   const met = miles >= goal;
+  const percent = met ? 100 : Math.min(99, Math.floor((miles / goal) * 100));
 
   weeklyGoalText.textContent = `${formatMiles(miles)} / ${formatMiles(goal)} mi`;
   weeklyGoalFill.style.width = `${percent}%`;
   weeklyGoal.dataset.met = String(met);
+  weeklyGoalCelebration.hidden = !met;
+  if (met) {
+    weeklyGoalCelebrationText.textContent = `${formatMiles(goal)}-mile goal reached—great work!`;
+  }
   progressBar.setAttribute("aria-valuenow", String(percent));
   progressBar.setAttribute("aria-valuetext", `${formatMiles(miles)} of ${formatMiles(goal)} miles`);
+}
+
+function readSavedWeeklyGoal() {
+  try {
+    const savedGoal = localStorage.getItem(WEEKLY_GOAL_STORAGE_KEY);
+    if (savedGoal === null) return DEFAULT_WEEKLY_GOAL;
+
+    const goal = Number(savedGoal);
+    return isValidWeeklyGoal(goal) ? goal : DEFAULT_WEEKLY_GOAL;
+  } catch (error) {
+    console.error("Could not read the saved weekly mileage goal:", error);
+    return DEFAULT_WEEKLY_GOAL;
+  }
+}
+
+function isValidWeeklyGoal(goal) {
+  return Number.isFinite(goal) && goal > 0 && goal <= 500;
+}
+
+function openWeeklyGoalEditor() {
+  weeklyGoalInput.value = String(weeklyGoalMiles);
+  weeklyGoalError.textContent = "";
+  weeklyGoalInput.removeAttribute("aria-invalid");
+  weeklyGoalForm.hidden = false;
+  weeklyGoalEditButton.setAttribute("aria-expanded", "true");
+  weeklyGoalInput.focus();
+}
+
+function closeWeeklyGoalEditor() {
+  weeklyGoalForm.hidden = true;
+  weeklyGoalError.textContent = "";
+  weeklyGoalInput.removeAttribute("aria-invalid");
+  weeklyGoalEditButton.setAttribute("aria-expanded", "false");
+  weeklyGoalEditButton.focus();
+}
+
+function saveWeeklyGoal(event) {
+  event.preventDefault();
+  const goal = weeklyGoalInput.valueAsNumber;
+  if (!isValidWeeklyGoal(goal)) {
+    weeklyGoalError.textContent = "Enter a weekly goal greater than 0 and no more than 500 miles.";
+    weeklyGoalInput.setAttribute("aria-invalid", "true");
+    weeklyGoalInput.focus();
+    return;
+  }
+
+  weeklyGoalMiles = goal;
+  weeklyGoal.dataset.goalMiles = String(goal);
+  try {
+    localStorage.setItem(WEEKLY_GOAL_STORAGE_KEY, String(goal));
+  } catch (error) {
+    console.error("Could not save the weekly mileage goal:", error);
+  }
+
+  renderWeeklyGoal();
+  closeWeeklyGoalEditor();
 }
 
 function renderSelectedRun() {
@@ -400,7 +517,7 @@ function setAiLoading(isLoading) {
   aiButton.disabled = isLoading;
   aiText.disabled = isLoading;
   aiButton.setAttribute("aria-busy", String(isLoading));
-  aiButton.textContent = isLoading ? "AI is thinking..." : "Fill form with AI";
+  aiButton.textContent = isLoading ? "AI is thinking..." : "Generate";
 }
 
 function showAiStatus(message, kind) {
